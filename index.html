@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Teste de Valores — Autoavaliação</title>
+
+<style>
+  :root{
+    --bg:#f3f6ff;
+    --card:#ffffff;
+    --muted:#5d6b8a;
+    --accent:#003a8c; /* Azul Friopeças */
+    --accent-light:#e6efff;
+  }
+
+  *{box-sizing:border-box}
+  body{
+    font-family:Arial,Helvetica,sans-serif;
+    margin:0;
+    background:var(--bg);
+    color:#0f172a;
+  }
+  .container{
+    max-width:980px;
+    margin:28px auto;
+    padding:18px;
+  }
+  .card{
+    background:var(--card);
+    border-radius:10px;
+    box-shadow:0 6px 22px rgba(15,23,42,0.06);
+    padding:18px;
+    margin-bottom:18px;
+  }
+  h1{margin:0;font-size:20px}
+  .lead{color:var(--muted);margin-top:8px;margin-bottom:12px}
+
+  .btn{
+    display:inline-block;
+    background:var(--accent);
+    color:white;
+    padding:10px 14px;
+    border-radius:8px;
+    border:none;
+    cursor:pointer;
+    font-weight:600;
+  }
+  .ghost{
+    background:transparent;
+    border:1px solid var(--accent);
+    padding:8px 12px;
+    border-radius:8px;
+    cursor:pointer;
+    color:var(--accent);
+    font-weight:600;
+  }
+
+  .pergunta{
+    margin-bottom:14px;
+    padding:12px;
+    border-radius:8px;
+    background:#fbfdff;
+    border:1px solid #dce7ff;
+  }
+  .pergunta h3{margin:0 0 8px 0;font-size:15px}
+
+  .option{
+    display:block;
+    padding:8px 10px;
+    border-radius:6px;
+    margin-bottom:6px;
+    cursor:pointer;
+    border:1px solid transparent;
+  }
+  .option:hover{
+    background:var(--accent-light);
+    border-color:#c7d8ff;
+  }
+  .small{font-size:13px;color:var(--muted)}
+
+  /* Barra de progresso */
+  #progressBarWrapper{
+    width:100%;
+    height:10px;
+    border-radius:6px;
+    background:#d9e2ff;
+    margin-bottom:12px;
+    overflow:hidden;
+  }
+  #progressBar{
+    height:10px;
+    background:var(--accent);
+    width:0%;
+    transition:width .25s ease;
+  }
+
+  footer{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-top:12px;
+    flex-wrap:wrap;
+    gap:8px;
+  }
+
+  #chartContainer{max-width:760px;margin-top:12px}
+
+  .results-grid{
+    display:grid;
+    grid-template-columns:repeat(2,1fr);
+    gap:8px;
+    margin-top:12px;
+  }
+  .badge{
+    padding:10px;
+    border-radius:8px;
+    background:linear-gradient(180deg,#fff,#f8faff);
+    border:1px solid #e1e8ff;
+  }
+
+  @media(max-width:720px){
+    .results-grid{grid-template-columns:1fr}
+  }
+</style>
+</head>
+
+<body>
+<div class="container">
+
+  <div class="card">
+    <h1>Teste de Valores — Autoavaliação</h1>
+    <p class="lead">
+      São 14 perguntas. Escolha a alternativa que mais representa sua ação.
+      <strong>Não existe resposta errada — marque o que você realmente faria.</strong>
+    </p>
+
+    <div style="display:flex;gap:10px">
+      <button id="startBtn" class="btn">Iniciar / Reiniciar</button>
+      <button id="howBtn" class="ghost">Como funciona</button>
+    </div>
+
+    <p class="small" style="margin-top:8px">
+      O teste calcula automaticamente sua pontuação por valor e exibe um gráfico ao final.
+    </p>
+  </div>
+
+  <!-- QUIZ -->
+  <div id="quiz" class="card" style="display:none">
+
+    <div id="progressBarWrapper"><div id="progressBar"></div></div>
+
+    <div id="questionsArea"></div>
+
+    <footer>
+      <div style="display:flex;gap:8px">
+        <button id="finishBtn" class="ghost">Finalizar agora</button>
+        <button id="autoNextToggle" class="ghost">Avançar automaticamente</button>
+      </div>
+      <div class="small">As respostas são calculadas localmente no seu navegador.</div>
+    </footer>
+  </div>
+
+  <!-- RESULTADO -->
+  <div id="resultCard" class="card" style="display:none">
+    <h2>Resultado</h2>
+    <div id="summaryText" style="margin-top:8px" class="small"></div>
+
+    <div class="results-grid" id="scoreGrid"></div>
+
+    <div id="chartContainer">
+      <canvas id="resultChart" width="700" height="320"></canvas>
+    </div>
+
+    <div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button id="copyBtn" class="ghost">Copiar resultado (JSON)</button>
+      <button id="saveBtn" class="ghost">Salvar HTML com resultado</button>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+/* ********************************************
+   MAPAS DE VALORES, EXPLICAÇÕES E GABARITO
+********************************************* */
+
+const VALUE_KEYS = [
+  "Adaptação","Agilidade","Atitude de dono",
+  "Compromisso","Confiabilidade","Respeito","Simplicidade"
+];
+
+const EXPLICACOES = {
+  "Adaptação":"Se ajusta às mudanças e aprende com novas situações e pessoas.",
+  "Agilidade":"Planeja antes de executar, antecipa problemas e entrega com qualidade e foco.",
+  "Atitude de dono":"Assume responsabilidades, resolve problemas e vive os valores da empresa.",
+  "Compromisso":"Cumpre processos, é resiliente e trabalha com espírito de equipe.",
+  "Confiabilidade":"Age com integridade, cumpre o que promete e comunica com transparência.",
+  "Respeito":"É educado(a), empático(a) e cria um ambiente colaborativo e inclusivo.",
+  "Simplicidade":"Comunica de forma clara, evita burocracia e busca soluções práticas."
+};
+
+const GABARITO = {
+  1:'A',2:'B',3:'C',4:'D',5:'E',6:'F',7:'G',
+  8:'A',9:'B',10:'C',11:'D',12:'E',13:'F',14:'G'
+};
+
+/**********************************************
+  PERGUNTAS COMPLETAS — TODAS CORRIGIDAS AQUI
+**********************************************/
+
+const QUESTIONS = [
+  {
+    q:"Quando algo dá errado em uma entrega ou processo...",
+    opts:[
+      "Me ajusto rapidamente à nova realidade para seguir adiante.",
+      "Tomo decisões rápidas para evitar atrasos maiores.",
+      "Assumo a responsabilidade e procuro resolver o problema.",
+      "Cumpro o que foi combinado, mesmo que precise fazer um esforço extra.",
+      "Garanto que o resultado final seja seguro e de confiança.",
+      "Busco entender o ponto de vista de todos os envolvidos antes de agir.",
+      "Simplifico o problema e busco soluções práticas."
+    ]
+  },
+  {
+    q:"Diante de uma mudança inesperada de prioridade...",
+    opts:[
+      "Me adapto com facilidade à mudança e sigo com energia.",
+      "Mudo rapidamente o foco para entregar dentro do prazo.",
+      "Reorganizo meu trabalho e assumo o desafio como se fosse meu.",
+      "Cumpro o novo combinado sem perder o foco no resultado.",
+      "Mantenho a qualidade, mesmo com as novas demandas.",
+      "Respeito o novo direcionamento e procuro entender as razões.",
+      "Simplifico o que precisa ser feito para não complicar o processo."
+    ]
+  },
+
+  {
+    q:"Quando percebo que um processo está atrasando o fluxo do setor...",
+    opts:[
+      "Ajusto rapidamente minha forma de trabalhar para ajudar a destravar o fluxo.",
+      "Acelero as decisões para evitar um atraso maior.",
+      "Tomo a frente e assumo a responsabilidade de reorganizar o processo.",
+      "Me comprometo a manter o ritmo até que o fluxo normalize.",
+      "Garanto que as etapas essenciais não percam qualidade.",
+      "Escuto o que os colegas dizem sobre o atraso antes de agir.",
+      "Simplifico etapas desnecessárias para facilitar o andamento."
+    ]
+  },
+
+  {
+    q:"Quando preciso seguir um novo procedimento operacional...",
+    opts:[
+      "Me adapto rapidamente e ajusto minha rotina ao novo padrão.",
+      "Aprendo o procedimento com rapidez para não prejudicar o setor.",
+      "Assumo responsabilidade pelo meu aprendizado e pelas entregas.",
+      "Cumpro o novo procedimento com disciplina e constância.",
+      "Confiro se estou executando exatamente como orientado.",
+      "Peço ajuda ou escuto outros colegas sobre como aplicá-lo.",
+      "Busco entender a versão mais simples do procedimento para aplicar sem confusão."
+    ]
+  },
+
+  {
+    q:"Quando recebo uma demanda de urgência do meu líder...",
+    opts:[
+      "Ajusto meu planejamento na hora e redireciono minha energia.",
+      "Tomo decisões rápidas para cumprir o prazo curto.",
+      "Me responsabilizo pela urgência como se fosse minha.",
+      "Faço o possível para entregar exatamente o que foi solicitado.",
+      "Garanto que, mesmo urgente, a entrega tenha qualidade.",
+      "Converso com quem está envolvido para alinhar expectativas.",
+      "Procuro uma forma prática de executar sem complicação."
+    ]
+  },
+
+  {
+    q:"Quando noto que um colega está com dificuldade no processo...",
+    opts:[
+      "Mudo meu ritmo para apoiá-lo.",
+      "Ajo rapidamente para ajudar antes que vire um problema maior.",
+      "Me responsabilizo em ajudar, como dono do processo.",
+      "Me comprometo a contribuir até que ele recupere o ritmo.",
+      "Dou suporte garantindo que não haja prejuízo na qualidade.",
+      "Ouço a dificuldade dele com empatia.",
+      "Ofereço uma solução prática e fácil de aplicar."
+    ]
+  },
+
+  {
+    q:"Quando uma instrução de trabalho é atualizada...",
+    opts:[
+      "Adapto minha forma de trabalhar rapidamente às novas regras.",
+      "Estudo as mudanças de imediato para aplicar no dia.",
+      "Tomo a iniciativa de aplicar e ajudar os outros a entenderem.",
+      "Sigo o novo padrão mesmo que exija esforço extra.",
+      "Confiro se a nova instrução está sendo seguida corretamente.",
+      "Escuto sugestões e opiniões da equipe sobre as mudanças.",
+      "Busco a forma mais simples de aplicar o novo padrão."
+    ]
+  },
+
+  {
+    q:"Quando estou diante de uma operação com alto volume...",
+    opts:[
+      "Ajusto minha forma de agir para acompanhar o ritmo.",
+      "Aumento minha agilidade para evitar gargalos.",
+      "Assumo mais responsabilidade para manter o fluxo.",
+      "Me comprometo com o prazo final, mesmo sob pressão.",
+      "Confiro tudo para evitar falhas.",
+      "Mantenho respeito e paciência com o time apesar da correria.",
+      "Simplifico etapas para não sobrecarregar o processo."
+    ]
+  },
+
+  {
+    q:"Quando um equipamento apresenta falha repentina...",
+    opts:[
+      "Me adapto rapidamente e busco um plano alternativo.",
+      "Tomo ações rápidas para evitar parada total.",
+      "Assumo a responsabilidade de comunicar e agir.",
+      "Me comprometo a seguir com a entrega mesmo com a falha.",
+      "Garanto que a solução temporária não comprometa a segurança.",
+      "Ouço sugestões de quem entende mais da máquina.",
+      "Uso a solução mais prática possível até resolver."
+    ]
+  },
+
+  {
+    q:"Quando preciso passar um turno para outro colega...",
+    opts:[
+      "Ajusto meu jeito de comunicar conforme a pessoa que vai assumir.",
+      "Faço a passagem de turno rapidamente e de forma objetiva.",
+      "Me responsabilizo por deixar tudo claro para evitar problemas.",
+      "Me comprometo a entregar todas as pendências organizadas.",
+      "Passo informações seguras e completas.",
+      "Me preocupo em explicar com respeito e paciência.",
+      "Utilizo explicações simples e práticas."
+    ]
+  },
+
+  {
+    q:"Quando preciso registrar uma ocorrência no sistema...",
+    opts:[
+      "Me adapto ao formato solicitado pelo sistema, mesmo que seja novo.",
+      "Faço o registro rapidamente para não atrasar o processo.",
+      "Tomo a responsabilidade de registrar corretamente.",
+      "Me comprometo a não deixar nada sem registro.",
+      "Registro com precisão e confiabilidade.",
+      "Escuto quem já domina o sistema para evitar erros.",
+      "Busco o modo mais simples de preencher sem perder informação."
+    ]
+  },
+
+  {
+    q:"Quando preciso realizar uma tarefa fora da minha rotina...",
+    opts:[
+      "Me adapto à novidade sem resistência.",
+      "Entro em ação rapidamente para aprender fazendo.",
+      "Assumo a tarefa como minha responsabilidade.",
+      "Me comprometo a entregar mesmo sendo novidade.",
+      "Me preocupo em manter a qualidade mesmo no desconhecido.",
+      "Peço orientações com respeito.",
+      "Encontro uma forma simples de fazer sem complicar."
+    ]
+  },
+
+  {
+    q:"Quando identifico um risco ou possível acidente...",
+    opts:[
+      "Me adapto rápido à situação e tomo cuidado imediato.",
+      "Ajo depressa para evitar que algo aconteça.",
+      "Assumo a responsabilidade de reportar e agir.",
+      "Me comprometo a seguir todo o protocolo até resolver.",
+      "Garanto que as ações sigam os padrões de segurança.",
+      "Converso com os envolvidos para conscientizar.",
+      "Tomo medidas simples e diretas para eliminar o risco."
+    ]
+  },
+
+  {
+    q:"Quando um procedimento exige precisão...",
+    opts:[
+      "Ajusto meus cuidados para garantir precisão total.",
+      "Executo rapidamente, mas sem perder o foco.",
+      "Assumo a responsabilidade pelos detalhes.",
+      "Me comprometo a seguir o passo a passo corretamente.",
+      "Confiro tudo para garantir confiança na execução.",
+      "Escuto o que outros têm a dizer sobre as melhores práticas.",
+      "Simplifico o processo para diminuir chances de erro."
+    ]
+  }
+];
+
+/**********************************************
+  INICIALIZAÇÃO
+**********************************************/
+
+const startBtn = document.getElementById("startBtn");
+const howBtn = document.getElementById("howBtn");
+const quiz = document.getElementById("quiz");
+const questionsArea = document.getElementById("questionsArea");
+const progressBar = document.getElementById("progressBar");
+
+const finishBtn = document.getElementById("finishBtn");
+const autoNextToggle = document.getElementById("autoNextToggle");
+
+const resultCard = document.getElementById("resultCard");
+const scoreGrid = document.getElementById("scoreGrid");
+const summaryText = document.getElementById("summaryText");
+
+const copyBtn = document.getElementById("copyBtn");
+const saveBtn = document.getElementById("saveBtn");
+
+let autoNext = true;
+let chartInstance = null;
+
+howBtn.onclick = () =>
+  alert("Não existe resposta errada. A melhor resposta é a que você se identificar.");
+
+startBtn.onclick = () => {
+  startTest();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+finishBtn.onclick = () => {
+  computeAndShowResult();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+autoNextToggle.onclick = () => {
+  autoNext = !autoNext;
+  autoNextToggle.innerText = autoNext
+    ? "Avançar automaticamente (ON)"
+    : "Avançar automaticamente (OFF)";
+};
+
+
+/**********************************************
+  MONTAGEM DO TESTE
+**********************************************/
+
+function startTest() {
+  quiz.style.display = "block";
+  resultCard.style.display = "none";
+
+  questionsArea.innerHTML = "";
+  progressBar.style.width = "0%";
+
+  QUESTIONS.forEach((qobj, qi) => {
+    const idx = qi + 1;
+
+    const div = document.createElement("div");
+    div.className = "pergunta";
+    div.id = "q" + idx;
+
+    const title = document.createElement("h3");
+    title.innerText = idx + ") " + qobj.q;
+    div.appendChild(title);
+
+    qobj.opts.forEach((optText, oi) => {
+      const letter = String.fromCharCode(65 + oi);
+
+      const label = document.createElement("label");
+      label.className = "option";
+      label.innerHTML = `
+        <input type="radio" name="p${idx}" value="${letter}" style="margin-right:8px">
+        <strong>${letter}.</strong> ${optText}
+      `;
+
+      label.addEventListener("click", () => {
+        label.querySelector("input").checked = true;
+
+        updateProgress();
+
+        if (autoNext) {
+          const next = document.getElementById("q" + (idx + 1));
+          if (next) next.scrollIntoView({ behavior: "smooth", block: "center" });
+          else {
+            computeAndShowResult();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
+        }
+      });
+
+      div.appendChild(label);
+    });
+
+    questionsArea.appendChild(div);
+  });
+
+  updateProgress();
+}
+
+function updateProgress() {
+  let answered = 0;
+  for (let i = 1; i <= QUESTIONS.length; i++) {
+    if (document.querySelector(`input[name="p${i}"]:checked`)) {
+      answered++;
+    }
+  }
+  const pct = (answered / QUESTIONS.length) * 100;
+  progressBar.style.width = pct + "%";
+}
+
+
+/**********************************************
+  CÁLCULO DO RESULTADO
+**********************************************/
+
+function computeAndShowResult() {
+  const scores = {
+    Adaptação: 0,
+    Agilidade: 0,
+    "Atitude de dono": 0,
+    Compromisso: 0,
+    Confiabilidade: 0,
+    Respeito: 0,
+    Simplicidade: 0
+  };
+
+  const answers = [];
+
+  for (let i = 1; i <= QUESTIONS.length; i++) {
+    const sel = document.querySelector(`input[name="p${i}"]:checked`);
+    if (!sel) {
+      alert("Por favor responda a pergunta " + i);
+      document.getElementById("q" + i).scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+
+    const letter = sel.value;
+    const correct = GABARITO[i];
+    const pts = letter === correct ? 2 : 1;
+
+    const idx = letter.charCodeAt(0) - 65;
+    const key = VALUE_KEYS[idx];
+
+    scores[key] += pts;
+
+    answers.push({ question: i, letter, pts, key });
+  }
+
+  scoreGrid.innerHTML = "";
+  VALUE_KEYS.forEach((k) => {
+    const div = document.createElement("div");
+    div.className = "badge";
+    div.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>${k}</strong>
+        <div style="font-weight:700">${scores[k]} pts</div>
+      </div>
+      <div class="small" style="margin-top:6px">${EXPLICACOES[k]}</div>
+    `;
+    scoreGrid.appendChild(div);
+  });
+
+  const sorted = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+  const top = sorted[0];
+
+  summaryText.innerHTML =
+    `<strong>Valor predominante:</strong> ${top[0]} (${top[1]} pts)`;
+
+  renderChart(scores);
+
+  resultCard.style.display = "block";
+
+  copyBtn.onclick = () => {
+    navigator.clipboard.writeText(
+      JSON.stringify({ scores, answers }, null, 2)
+    );
+    alert("Resultado copiado!");
+  };
+
+  saveBtn.onclick = () => {
+    const payload = JSON.stringify({ scores, answers }, null, 2);
+    const html = `
+      <html><body><h1>Resultado</h1><pre>${payload}</pre></body></html>
+    `;
+    const blob = new Blob([html], { type: "text/html" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "resultado.html";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+}
+
+
+/**********************************************
+  GRÁFICO
+**********************************************/
+
+function renderChart(scores) {
+  const ctx = document.getElementById("resultChart").getContext("2d");
+
+  if (chartInstance) chartInstance.destroy();
+
+  chartInstance = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: VALUE_KEYS,
+      datasets: [{
+        data: VALUE_KEYS.map(k => scores[k]),
+        backgroundColor: [
+          "#003a8c","#0055cc","#1e72ff",
+          "#4d90ff","#7aabff","#a7c7ff","#cfe1ff"
+        ]
+      }]
+    },
+    options: {
+      plugins:{legend:{display:false}},
+      scales:{y:{beginAtZero:true,ticks:{precision:0}}}
+    }
+  });
+}
+</script>
+
+</body>
+</html>
